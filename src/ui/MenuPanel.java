@@ -72,9 +72,9 @@ public class MenuPanel extends JPanel {
         add(makeLabel("Mod de joc:"), gbc);
         gbc.gridx = 1; gbc.weightx = 1;
         modeBox = new JComboBox<>(new String[]{
-                "Clasic 3×3",
-                "Gomoku 15×15",
-                "Ultimate 9×9"
+                "CLASSIC",
+                "GOMOKU_15",
+                "ULTIMATE"
         });
         styleComboBox(modeBox);
         add(modeBox, gbc);
