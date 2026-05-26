@@ -5,6 +5,8 @@ import game.GameState.GameMode;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 
 public class MainFrame extends JFrame implements NetworkManager.MessageListener {
 
@@ -15,12 +17,18 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
     private MenuPanel menuPanel;
     private BoardPanel boardPanel;           // clasic + gomoku
     private UltimateBoardPanel ultimatePanel; // ultimate
-    private ScorePanel scorePanel;
+    private ScorePanel scorePanelClassic;
+    private ScorePanel scorePanelUltimate;
 
     private char mySymbol;
     private String myName, opponentName;
     private double myScore = 0, opponentScore = 0;
     private GameMode currentMode = GameMode.CLASSIC;
+
+    private ScorePanel activeScore() {
+        return (currentMode == GameMode.ULTIMATE)
+                ? scorePanelUltimate : scorePanelClassic;
+    }
 
     public MainFrame() {
         network = new NetworkManager();
@@ -28,9 +36,10 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
 
         setTitle("TicTacToe Multiplayer");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(UIConstants.WINDOW_W, UIConstants.WINDOW_H);
         setLocationRelativeTo(null);
-        setResizable(false);
+        setSize(UIConstants.WINDOW_W, UIConstants.WINDOW_H);
+        setResizable(true);
+        setMinimumSize(new Dimension(500, 550));
 
         buildUI();
         showMenu();
@@ -48,37 +57,35 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
 
             boolean ok = network.connect(ip, 5555);
             if (!ok) {
-                menuPanel.setStatus("❌ Nu mă pot conecta la " + ip, Color.RED);
+                menuPanel.setStatus(" Nu mă pot conecta la " + ip, Color.RED);
                 menuPanel.resetButton();
                 return;
             }
             // Trimite JOIN cu modul ales
             network.send("JOIN:" + name + ":" + currentMode.name());
-            menuPanel.setStatus("⏳ Conectat! Se aşteaptă adversarul...",
+            menuPanel.setStatus(" Conectat! Se aşteaptă adversarul...",
                     UIConstants.TEXT_DIM);
         });
 
-        // ── Ecran joc clasic / Gomoku ──────────────────────────
-        scorePanel   = new ScorePanel();
-        boardPanel   = new BoardPanel(3);
-        ultimatePanel = new UltimateBoardPanel();
+        scorePanelClassic  = new ScorePanel();
+        scorePanelUltimate = new ScorePanel();
+        boardPanel         = new BoardPanel(3);
+        ultimatePanel      = new UltimateBoardPanel();
 
         boardPanel.setMoveListener((row, col) -> {
             network.send("MOVE:" + row + "," + col);
             boardPanel.setMyTurn(false);
-            scorePanel.setStatus("Aşteaptă adversarul...", UIConstants.TEXT_DIM);
+            scorePanelClassic.setStatus("Aşteaptă adversarul...", UIConstants.TEXT_DIM);
         });
 
         ultimatePanel.setMoveListener((br, bc, sr, sc) -> {
             network.send("UMOVE:" + br + "," + bc + "," + sr + "," + sc);
             ultimatePanel.setMyTurn(false);
-            scorePanel.setStatus("Aşteaptă adversarul...", UIConstants.TEXT_DIM);
+            scorePanelUltimate.setStatus("Aşteaptă adversarul...", UIConstants.TEXT_DIM);
         });
 
-        // Panel joc clasic (board + score)
-        JPanel classicScreen = buildGameScreen(boardPanel);
-        // Panel joc ultimate
-        JPanel ultimateScreen = buildGameScreen(ultimatePanel);
+        JPanel classicScreen  = buildGameScreen(boardPanel,   scorePanelClassic);
+        JPanel ultimateScreen = buildGameScreen(ultimatePanel, scorePanelUltimate);
 
         mainPanel.add(menuPanel,      "MENU");
         mainPanel.add(classicScreen,  "GAME");
@@ -87,27 +94,16 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
         add(mainPanel);
     }
 
-    private JPanel buildGameScreen(JComponent board) {
+    private JPanel buildGameScreen(JComponent board, ScorePanel score) {
         JPanel screen = new JPanel(new BorderLayout());
         screen.setBackground(UIConstants.BG_DARK);
-        screen.add(scorePanel, BorderLayout.NORTH);
-
-        // Pentru Ultimate, nu mai wrap-uim in GridBagLayout
-        // ci il punem direct cu dimensiune fixa
-        if (board instanceof UltimateBoardPanel) {
-            board.setPreferredSize(new Dimension(540, 540));
-            board.setMinimumSize(new Dimension(540, 540));
-            screen.add(board, BorderLayout.CENTER);
-        } else {
-            JPanel wrapper = new JPanel(new GridBagLayout());
-            wrapper.setBackground(UIConstants.BG_DARK);
-            wrapper.add(board);
-            screen.add(wrapper, BorderLayout.CENTER);
-        }
+        screen.add(score, BorderLayout.NORTH);  // fiecare ecran are propriul ScorePanel
+        screen.add(board, BorderLayout.CENTER);
 
         JButton btn = makeNewGameButton();
         JPanel btnPanel = new JPanel();
         btnPanel.setBackground(UIConstants.BG_DARK);
+        btnPanel.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 0));
         btnPanel.add(btn);
         screen.add(btnPanel, BorderLayout.SOUTH);
         return screen;
@@ -121,13 +117,33 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
         btn.setFocusPainted(false);
         btn.setBorderPainted(false);
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btn.setBorder(BorderFactory.createEmptyBorder(8, 20, 8, 20));
+
+        btn.addMouseListener(new MouseAdapter() {
+            public void mouseEntered(MouseEvent e) {
+                btn.setBackground(UIConstants.BG_HOVER);
+            }
+            public void mouseExited(MouseEvent e) {
+                btn.setBackground(UIConstants.BG_CELL);
+            }
+        });
+
         btn.addActionListener(e -> {
+            // Deconecteaza de la server
             network.disconnect();
-            boardPanel.reset();
+            // Reseteaza tablele
+            boardPanel.reset(3);
             ultimatePanel.reset();
+            // Reseteaza scorul afisat
             myScore = 0; opponentScore = 0;
+            scorePanelClassic.setStatus(" ", UIConstants.TEXT_DIM);
+            scorePanelUltimate.setStatus(" ", UIConstants.TEXT_DIM);
+            menuPanel.resetButton();
+            menuPanel.setStatus(" ", UIConstants.TEXT_DIM);
+            // Revine la meniu — jucatorul poate alege alt mod
             showMenu();
         });
+
         return btn;
     }
 
@@ -135,24 +151,60 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
     private void showGame() {
         SwingUtilities.invokeLater(() -> {
             cardLayout.show(mainPanel, "GAME");
-            // Redimensioneaza fereastra in functie de mod
             if (currentMode == GameMode.GOMOKU_15) {
-                setSize(640, 680);
+                setSize(640, 700);
             } else {
                 setSize(UIConstants.WINDOW_W, UIConstants.WINDOW_H);
             }
-            setLocationRelativeTo(null); // recentreaza pe ecran
+            setLocationRelativeTo(null);
         });
     }
     private void showUltimate() {
         SwingUtilities.invokeLater(() -> {
             cardLayout.show(mainPanel, "ULTIMATE");
-            setSize(620, 700);
+            setSize(640, 760);
             setLocationRelativeTo(null);
         });
     }
+
+    private void showRematchDialog() {
+        // Primul dialog — rezultatul jocului
+        // (WIN/DRAW deja afisat in ScorePanel, aici doar rematch)
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                "Vrei să joci din nou cu " + opponentName + "?",
+                "Rematch?",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+
+        if (choice == JOptionPane.YES_OPTION) {
+            network.send("REMATCH_YES");
+            activeScore().setStatus(" Se aşteaptă răspunsul lui " + opponentName + "...",
+                    UIConstants.TEXT_DIM);
+        } else {
+            network.send("REMATCH_NO");
+        }
+    }
+
+    private void showWinDialog(boolean won) {
+        String msg  = won ? "  Ai câștigat!" : "  Ai pierdut!";
+        String titl = won ? "Victorie!" : "Înfrângere";
+        JOptionPane.showMessageDialog(this, msg, titl,
+                JOptionPane.INFORMATION_MESSAGE);
+        // Rematch e declansat de REMATCH_REQUEST de la server — nu il apelam aici
+    }
+
+    private void showDrawDialog() {
+        JOptionPane.showMessageDialog(this,
+                "  Egalitate!",
+                "Remiză", JOptionPane.INFORMATION_MESSAGE);
+        // La fel — serverul trimite REMATCH_REQUEST dupa
+    }
+
     @Override
     public void onMessageReceived(String message) {
+
         if (message.startsWith("GAME_START:")) {
             String[] parts = message.split(":");
             mySymbol     = parts[1].charAt(0);
@@ -164,8 +216,8 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
             String oName = (mySymbol == 'O') ? myName : opponentName;
 
             SwingUtilities.invokeLater(() -> {
-                scorePanel.setPlayerNames(xName, oName);
-                scorePanel.setScores(0, 0);
+                activeScore().setPlayerNames(xName, oName);
+                activeScore().setScores(0, 0);
 
                 if (mode == GameMode.GOMOKU_15) {
                     boardPanel.reset(15);
@@ -185,8 +237,8 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
             SwingUtilities.invokeLater(() -> {
                 if (currentMode == GameMode.ULTIMATE) ultimatePanel.setMyTurn(true);
                 else boardPanel.setMyTurn(true);
-                scorePanel.setTurn(mySymbol);
-                scorePanel.setStatus("Rândul tău!", UIConstants.COLOR_X);
+                activeScore().setTurn(mySymbol);
+                activeScore().setStatus("Rândul tău!", UIConstants.COLOR_X);
             });
 
         } else if (message.equals("WAIT")) {
@@ -194,7 +246,7 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
                 if (currentMode == GameMode.ULTIMATE) ultimatePanel.setMyTurn(false);
                 else boardPanel.setMyTurn(false);
                 char op = (mySymbol == 'X') ? 'O' : 'X';
-                scorePanel.setTurn(op);
+                activeScore().setTurn(op);
             });
 
         } else if (message.startsWith("MY_MOVE:")) {
@@ -236,27 +288,27 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
             SwingUtilities.invokeLater(() -> {
                 if (currentMode == GameMode.ULTIMATE) ultimatePanel.setMyTurn(true);
                 else boardPanel.setMyTurn(true);
-                scorePanel.setStatus("⚠ Mutare invalidă!", Color.ORANGE);
+                activeScore().setStatus("⚠ Mutare invalidă!", Color.ORANGE);
             });
 
         } else if (message.startsWith("WIN:")) {
             char w = message.charAt(4);
             boolean iWon = (w == mySymbol);
             SwingUtilities.invokeLater(() -> {
-                scorePanel.setResult(iWon ? "🏆 Ai câştigat!" : "💀 Ai pierdut!",
+                boardPanel.setMyTurn(false);
+                ultimatePanel.setMyTurn(false);
+                activeScore().setResult(
+                        iWon ? "🏆  Ai câștigat!" : "  Ai pierdut!",
                         iWon ? UIConstants.COLOR_WIN : Color.RED);
-                JOptionPane.showMessageDialog(this,
-                        iWon ? "🏆 Felicitări! Ai câştigat!" : "Ai pierdut. Mai mult noroc!",
-                        iWon ? "Victorie!" : "Înfrângere",
-                        JOptionPane.INFORMATION_MESSAGE);
+                showWinDialog(iWon);  // rezultat → apoi rematch
             });
 
         } else if (message.equals("DRAW")) {
             SwingUtilities.invokeLater(() -> {
-                scorePanel.setResult("🤝 Egalitate!", UIConstants.TEXT_DIM);
-                JOptionPane.showMessageDialog(this,
-                        "Egalitate! Ambii primiţi 0.5 puncte.",
-                        "Remiză", JOptionPane.INFORMATION_MESSAGE);
+                boardPanel.setMyTurn(false);
+                ultimatePanel.setMyTurn(false);
+                activeScore().setResult("🤝  Egalitate!", UIConstants.TEXT_DIM);
+                showDrawDialog();  // rezultat → apoi rematch
             });
 
         } else if (message.startsWith("SCORE:")) {
@@ -269,22 +321,53 @@ public class MainFrame extends JFrame implements NetworkManager.MessageListener 
             }
             double xScore = (mySymbol=='X') ? myScore : opponentScore;
             double oScore = (mySymbol=='O') ? myScore : opponentScore;
-            SwingUtilities.invokeLater(() -> scorePanel.setScores(xScore, oScore));
+            SwingUtilities.invokeLater(() -> activeScore().setScores(xScore, oScore));
 
-        } else if (message.equals("OPPONENT_DISCONNECTED")) {
-            SwingUtilities.invokeLater(() -> {
-                scorePanel.setResult("⚡ Adversarul s-a deconectat", Color.ORANGE);
-                JOptionPane.showMessageDialog(this,
-                        "Adversarul s-a deconectat.",
-                        "Deconectat", JOptionPane.WARNING_MESSAGE);
-            });
-        }
+
+        }  else if (message.equals("REMATCH_REQUEST")) {
+        SwingUtilities.invokeLater(() -> showRematchDialog());
+
+    } else if (message.equals("REMATCH_OK")) {
+        SwingUtilities.invokeLater(() -> {
+            // Reseteaza tabla pentru joc nou
+            if (currentMode == GameMode.ULTIMATE) {
+                ultimatePanel.reset();
+                showUltimate();
+            } else if (currentMode == GameMode.GOMOKU_15) {
+                boardPanel.reset(15);
+                showGame();
+            } else {
+                boardPanel.reset(3);
+                showGame();
+            }
+            activeScore().setStatus("Joc nou! Mult noroc! 🎮",
+                    UIConstants.COLOR_WIN);
+        });
+
+    } else if (message.equals("REMATCH_NO")) {
+        SwingUtilities.invokeLater(() -> {
+            JOptionPane.showMessageDialog(this,
+                    "Adversarul nu vrea să mai joace. Sesiune încheiată.",
+                    "Sesiune încheiată", JOptionPane.INFORMATION_MESSAGE);
+            network.disconnect();
+            boardPanel.reset(3);
+            ultimatePanel.reset();
+            showMenu();
+        });
+    }else if (message.equals("OPPONENT_DISCONNECTED")) {
+        SwingUtilities.invokeLater(() -> {
+            activeScore().setResult("⚡ Adversarul s-a deconectat", Color.ORANGE);
+            JOptionPane.showMessageDialog(this,
+                    "Adversarul s-a deconectat.",
+                    "Deconectat", JOptionPane.WARNING_MESSAGE);
+        });
+    }
     }
 
     @Override
     public void onDisconnected() {
         SwingUtilities.invokeLater(() ->
-                scorePanel.setStatus("Deconectat.", Color.RED));
+                activeScore().setStatus("Deconectat.", Color.RED));
     }
 
     private GameMode parseMode(String s) {

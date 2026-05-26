@@ -5,108 +5,158 @@ import java.awt.*;
 
 public class ScorePanel extends JPanel {
 
-    private JLabel nameX, nameO;
-    private JLabel scoreX, scoreO;
+    private JLabel nameXLabel, nameOLabel;
+    private JLabel scoreXLabel, scoreOLabel;
+    private JLabel turnLabel;
     private JLabel statusLabel;
-    private JLabel turnIndicator;
+    private javax.swing.Timer pulseTimer;
+    private float pulseAlpha = 1.0f;
+    private boolean pulseDir = false;
 
     public ScorePanel() {
         setBackground(UIConstants.BG_PANEL);
-        setPreferredSize(new Dimension(UIConstants.WINDOW_W, 80));
+        setPreferredSize(new Dimension(UIConstants.WINDOW_W, 90));
+        setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0,
+                new Color(255, 255, 255, 30)));
         setLayout(new BorderLayout());
         buildUI();
     }
 
     private void buildUI() {
         // ── Jucător X (stânga) ─────────────────────────────────
-        JPanel leftPanel = makePlayerPanel("X", "Jucător 1", UIConstants.COLOR_X);
-        // ── Status / Rând (centru) ─────────────────────────────
+        JPanel leftPanel  = makePlayerCard("X", UIConstants.COLOR_X);
+        // ── Centru (rând + status) ─────────────────────────────
         JPanel centerPanel = makeCenterPanel();
         // ── Jucător O (dreapta) ────────────────────────────────
-        JPanel rightPanel = makePlayerPanel("O", "Jucător 2", UIConstants.COLOR_O);
+        JPanel rightPanel = makePlayerCard("O", UIConstants.COLOR_O);
 
         add(leftPanel,   BorderLayout.WEST);
         add(centerPanel, BorderLayout.CENTER);
         add(rightPanel,  BorderLayout.EAST);
     }
 
-    private JPanel makePlayerPanel(String symbol, String defaultName, Color color) {
-        JPanel p = new JPanel(new GridLayout(3, 1));
-        p.setBackground(UIConstants.BG_PANEL);
-        p.setBorder(BorderFactory.createEmptyBorder(8, 20, 8, 20));
+    private JPanel makePlayerCard(String symbol, Color color) {
+        JPanel card = new JPanel();
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBackground(UIConstants.BG_PANEL);
+        card.setBorder(BorderFactory.createEmptyBorder(8, 24, 8, 24));
 
-        JLabel symLbl = new JLabel(symbol, SwingConstants.CENTER);
-        symLbl.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        symLbl.setForeground(color);
+        // Simbol X sau O
+        JLabel symLabel = new JLabel(symbol);
+        symLabel.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        symLabel.setForeground(color);
+        symLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JLabel nameLbl = new JLabel(defaultName, SwingConstants.CENTER);
+        // Numele jucătorului
+        JLabel nameLbl = new JLabel("Jucător " + symbol);
         nameLbl.setFont(UIConstants.FONT_LABEL);
         nameLbl.setForeground(UIConstants.TEXT_WHITE);
+        nameLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JLabel scoreLbl = new JLabel("0.0", SwingConstants.CENTER);
-        scoreLbl.setFont(UIConstants.FONT_SCORE);
+        // Scorul
+        JLabel scoreLbl = new JLabel("0.0 pct");
+        scoreLbl.setFont(new Font("Segoe UI", Font.BOLD, 16));
         scoreLbl.setForeground(color);
+        scoreLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        p.add(symLbl);
-        p.add(nameLbl);
-        p.add(scoreLbl);
+        card.add(symLabel);
+        card.add(Box.createVerticalStrut(2));
+        card.add(nameLbl);
+        card.add(Box.createVerticalStrut(2));
+        card.add(scoreLbl);
 
-        // Salvam referintele pentru update ulterior
-        if (symbol.equals("X")) { nameX = nameLbl; scoreX = scoreLbl; }
-        else                    { nameO = nameLbl; scoreO = scoreLbl; }
+        // Salvează referințele
+        if (symbol.equals("X")) {
+            nameXLabel  = nameLbl;
+            scoreXLabel = scoreLbl;
+        } else {
+            nameOLabel  = nameLbl;
+            scoreOLabel = scoreLbl;
+        }
 
-        return p;
+        return card;
     }
 
     private JPanel makeCenterPanel() {
-        JPanel p = new JPanel(new GridLayout(2, 1, 0, 4));
+        JPanel p = new JPanel();
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBackground(UIConstants.BG_PANEL);
+        p.setBorder(BorderFactory.createEmptyBorder(10, 0, 10, 0));
 
-        turnIndicator = new JLabel("⏳ Se conectează...", SwingConstants.CENTER);
-        turnIndicator.setFont(UIConstants.FONT_SCORE);
-        turnIndicator.setForeground(UIConstants.TEXT_DIM);
+        turnLabel = new JLabel("⏳ Se conectează...");
+        turnLabel.setFont(UIConstants.FONT_SCORE);
+        turnLabel.setForeground(UIConstants.TEXT_DIM);
+        turnLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        statusLabel = new JLabel("Aşteaptă adversarul", SwingConstants.CENTER);
+        statusLabel = new JLabel("Aşteaptă adversarul");
         statusLabel.setFont(UIConstants.FONT_STATUS);
         statusLabel.setForeground(UIConstants.TEXT_DIM);
+        statusLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        p.add(turnIndicator);
+        p.add(Box.createVerticalGlue());
+        p.add(turnLabel);
+        p.add(Box.createVerticalStrut(4));
         p.add(statusLabel);
+        p.add(Box.createVerticalGlue());
+
         return p;
     }
 
-    // ── Metode publice pentru update din GamePanel ─────────────
+    // ── Metode publice ─────────────────────────────────────────
 
     public void setPlayerNames(String xName, String oName) {
         SwingUtilities.invokeLater(() -> {
-            nameX.setText(xName);
-            nameO.setText(oName);
+            nameXLabel.setText(xName);
+            nameOLabel.setText(oName);
         });
     }
 
     public void setScores(double sX, double sO) {
         SwingUtilities.invokeLater(() -> {
-            scoreX.setText(String.valueOf(sX));
-            scoreO.setText(String.valueOf(sO));
+            // Afișează fără zecimale dacă e număr întreg
+            scoreXLabel.setText(formatScore(sX) + " pct");
+            scoreOLabel.setText(formatScore(sO) + " pct");
         });
+    }
+
+    private String formatScore(double s) {
+        if (s == Math.floor(s)) return String.valueOf((int) s);
+        return String.valueOf(s);
     }
 
     public void setTurn(char symbol) {
         SwingUtilities.invokeLater(() -> {
-            if (symbol == 'X') {
-                turnIndicator.setText("▶  Rândul lui X");
-                turnIndicator.setForeground(UIConstants.COLOR_X);
-            } else {
-                turnIndicator.setText("▶  Rândul lui O");
-                turnIndicator.setForeground(UIConstants.COLOR_O);
-            }
+            Color baseColor = (symbol == 'X')
+                    ? UIConstants.COLOR_X : UIConstants.COLOR_O;
+
+            String name = (symbol == 'X')
+                    ? nameXLabel.getText() : nameOLabel.getText();
+
+            turnLabel.setText("▶  Rândul lui " + name);
+            turnLabel.setForeground(baseColor);
             statusLabel.setText("Gândeşte-te bine...");
             statusLabel.setForeground(UIConstants.TEXT_DIM);
+
+            // Animație pulsare
+            if (pulseTimer != null) pulseTimer.stop();
+            pulseAlpha = 1.0f;
+            pulseDir   = false;
+            pulseTimer = new javax.swing.Timer(80, e -> {
+                pulseAlpha += pulseDir ? -0.05f : 0.05f;
+                if (pulseAlpha >= 1.0f) { pulseAlpha = 1.0f; pulseDir = true; }
+                if (pulseAlpha <= 0.4f) { pulseAlpha = 0.4f; pulseDir = false; }
+                int alpha = (int)(pulseAlpha * 255);
+                turnLabel.setForeground(new Color(
+                        baseColor.getRed(), baseColor.getGreen(),
+                        baseColor.getBlue(), alpha));
+            });
+            pulseTimer.start();
         });
     }
 
     public void setStatus(String text, Color color) {
         SwingUtilities.invokeLater(() -> {
+            if (pulseTimer != null) pulseTimer.stop();
             statusLabel.setText(text);
             statusLabel.setForeground(color);
         });
@@ -114,8 +164,9 @@ public class ScorePanel extends JPanel {
 
     public void setResult(String text, Color color) {
         SwingUtilities.invokeLater(() -> {
-            turnIndicator.setText(text);
-            turnIndicator.setForeground(color);
+            if (pulseTimer != null) pulseTimer.stop();
+            turnLabel.setText(text);
+            turnLabel.setForeground(color);
             statusLabel.setText("Joc terminat");
             statusLabel.setForeground(UIConstants.TEXT_DIM);
         });

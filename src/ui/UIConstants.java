@@ -27,6 +27,10 @@ public class UIConstants {
     public static final Font FONT_SCORE    = new Font("Segoe UI", Font.BOLD, 20);
     public static final Font FONT_STATUS   = new Font("Segoe UI", Font.ITALIC, 13);
     public static final Font FONT_BUTTON   = new Font("Segoe UI", Font.BOLD, 14);
+    // Font mai mare pentru titlu meniu
+    public static final Font FONT_TITLE_BIG = new Font("Segoe UI", Font.BOLD, 36);
+    // Culoare accent pentru rematch button
+    public static final Color COLOR_REMATCH = new Color(255, 160, 30);
 
     // ── Dimensiuni ─────────────────────────────────────────────
     public static final int WINDOW_W  = 700;

@@ -6,6 +6,10 @@ import java.awt.event.*;
 
 public class BoardPanel extends JPanel {
 
+    private int getOffsetX() { return (getWidth()  - getBoardPx()) / 2; }
+    private int getOffsetY() { return (getHeight() - getBoardPx()) / 2; }
+    private int getBoardPx() { return Math.min(getWidth(), getHeight()); }
+
     public interface MoveListener {
         void onMove(int row, int col);
     }
@@ -28,19 +32,28 @@ public class BoardPanel extends JPanel {
         addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent e) {
                 if (!myTurn) return;
-                // CRITICA: cellSize calculat din size curent, nu hardcodat
-                int cellSize = Math.min(getWidth(), getHeight()) / size;
-                int row = e.getY() / cellSize;
-                int col = e.getX() / cellSize;
+                int boardPx  = getBoardPx();
+                int cellSize = boardPx / size;
+                int offsetX  = getOffsetX();
+                int offsetY  = getOffsetY();
 
-                System.out.println("[DEBUG] size=" + size
-                        + " cellSize=" + cellSize
-                        + " → row=" + row + " col=" + col);
+                int col = (e.getX() - offsetX) / cellSize;
+                int row = (e.getY() - offsetY) / cellSize;
 
                 if (row >= 0 && row < size && col >= 0 && col < size
                         && board[row][col] == ' ' && moveListener != null) {
                     moveListener.onMove(row, col);
                 }
+            }
+            public void mouseMoved(MouseEvent e) {
+                int boardPx  = getBoardPx();
+                int cellSize = boardPx / size;
+                int offsetX  = getOffsetX();
+                int offsetY  = getOffsetY();
+
+                hoverRow = (e.getY() - offsetY) / cellSize;
+                hoverCol = (e.getX() - offsetX) / cellSize;
+                repaint();
             }
             public void mouseExited(MouseEvent e) {
                 hoverRow = -1; hoverCol = -1; repaint();
@@ -73,9 +86,11 @@ public class BoardPanel extends JPanel {
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON);
 
-        int w = Math.min(getWidth(), getHeight());
-        int cellSize = w / size;
-        int pad = (size > 3) ? 3 : UIConstants.CELL_PAD;
+        int boardPx  = getBoardPx();
+        int cellSize = boardPx / size;
+        int offsetX  = getOffsetX();
+        int offsetY  = getOffsetY();
+        int pad      = (size > 3) ? 3 : UIConstants.CELL_PAD;
         float strokeW = (size > 3) ? 2f : 5f;
 
         // Fundal
@@ -87,7 +102,8 @@ public class BoardPanel extends JPanel {
                 && hoverCol >= 0 && hoverCol < size
                 && myTurn && board[hoverRow][hoverCol] == ' ') {
             g2.setColor(UIConstants.BG_HOVER);
-            g2.fillRect(hoverCol * cellSize + 1, hoverRow * cellSize + 1,
+            g2.fillRect(offsetX + hoverCol * cellSize + 1,
+                    offsetY + hoverRow * cellSize + 1,
                     cellSize - 2, cellSize - 2);
         }
 
@@ -95,8 +111,10 @@ public class BoardPanel extends JPanel {
         g2.setColor(UIConstants.GRID_LINE);
         g2.setStroke(new BasicStroke(1f));
         for (int i = 1; i < size; i++) {
-            g2.drawLine(i * cellSize, 0, i * cellSize, w);
-            g2.drawLine(0, i * cellSize, w, i * cellSize);
+            g2.drawLine(offsetX + i * cellSize, offsetY,
+                    offsetX + i * cellSize, offsetY + boardPx);
+            g2.drawLine(offsetX, offsetY + i * cellSize,
+                    offsetX + boardPx, offsetY + i * cellSize);
         }
 
         // Simboluri
@@ -104,8 +122,8 @@ public class BoardPanel extends JPanel {
                 BasicStroke.JOIN_ROUND));
         for (int r = 0; r < size; r++) {
             for (int c = 0; c < size; c++) {
-                int x = c * cellSize + pad;
-                int y = r * cellSize + pad;
+                int x = offsetX + c * cellSize + pad;
+                int y = offsetY + r * cellSize + pad;
                 int s = cellSize - pad * 2;
                 if (s <= 0) continue;
 
@@ -125,9 +143,12 @@ public class BoardPanel extends JPanel {
             g2.setColor(UIConstants.COLOR_WIN);
             g2.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND,
                     BasicStroke.JOIN_ROUND));
-            int r1=winLine[0], c1=winLine[1], r2=winLine[2], c2=winLine[3];
-            g2.drawLine(c1*cellSize + cellSize/2, r1*cellSize + cellSize/2,
-                    c2*cellSize + cellSize/2, r2*cellSize + cellSize/2);
+            int r1=winLine[0], c1=winLine[1];
+            int r2=winLine[2], c2=winLine[3];
+            g2.drawLine(offsetX + c1*cellSize + cellSize/2,
+                    offsetY + r1*cellSize + cellSize/2,
+                    offsetX + c2*cellSize + cellSize/2,
+                    offsetY + r2*cellSize + cellSize/2);
         }
     }
 

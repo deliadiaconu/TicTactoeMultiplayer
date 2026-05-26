@@ -6,12 +6,15 @@ import java.awt.event.*;
 
 public class UltimateBoardPanel extends JPanel {
 
+    private int getOffsetX() { return (getWidth()  - getBoardSize()) / 2; }
+    private int getOffsetY() { return (getHeight() - getBoardSize()) / 2; }
+
     public interface UltimateMoveListener {
         void onMove(int bigRow, int bigCol, int smallRow, int smallCol);
     }
 
-    private char[][][][] smallBoards;  // [bigR][bigC][smallR][smallC]
-    private char[][] bigBoard;         // tabla mare
+    private char[][][][] smallBoards;
+    private char[][] bigBoard;
     private int nextBigRow = -1, nextBigCol = -1;
     private boolean myTurn = false;
     private UltimateMoveListener moveListener;
@@ -20,22 +23,9 @@ public class UltimateBoardPanel extends JPanel {
     public UltimateBoardPanel() {
         smallBoards = new char[3][3][3][3];
         bigBoard    = new char[3][3];
-        for (int br=0; br<3; br++)
-            for (int bc=0; bc<3; bc++) {
-                bigBoard[br][bc] = ' ';
-                for (int sr=0; sr<3; sr++)
-                    for (int sc=0; sc<3; sc++)
-                        smallBoards[br][bc][sr][sc] = ' ';
-            }
+        resetArrays();
 
-        Dimension d = new Dimension(540, 540);
-        setPreferredSize(d);
-        setMinimumSize(d);
-        setMaximumSize(d);
-        setBackground(UIConstants.BG_DARK);
-        setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-
-        setPreferredSize(new Dimension(540, 540));
+        // Nu setam dimensiune fixa — se adapteaza la fereastra
         setBackground(UIConstants.BG_DARK);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
@@ -45,11 +35,13 @@ public class UltimateBoardPanel extends JPanel {
                 int[] idx = getCellAt(e.getX(), e.getY());
                 if (idx == null) return;
                 int br=idx[0], bc=idx[1], sr=idx[2], sc=idx[3];
-                // Verifica daca tabla mica e activa
                 if (nextBigRow != -1 && (br != nextBigRow || bc != nextBigCol)) return;
                 if (bigBoard[br][bc] != ' ') return;
                 if (smallBoards[br][bc][sr][sc] != ' ') return;
                 if (moveListener != null) moveListener.onMove(br, bc, sr, sc);
+            }
+            public void mouseExited(MouseEvent e) {
+                hoverBR = -1; repaint();
             }
         });
 
@@ -59,24 +51,40 @@ public class UltimateBoardPanel extends JPanel {
                 if (idx != null) {
                     hoverBR=idx[0]; hoverBC=idx[1];
                     hoverSR=idx[2]; hoverSC=idx[3];
-                } else { hoverBR=-1; }
+                } else { hoverBR = -1; }
                 repaint();
             }
         });
     }
 
-    // Calculeaza in ce celula e mouse-ul
+    // Calculeaza dimensiunea tablei — patratul cel mai mare care incape
+    private int getBoardSize() {
+        return Math.min(getWidth(), getHeight());
+    }
+
     private int[] getCellAt(int px, int py) {
-        int w = getWidth(), h = getHeight();
-        int bigCell = w / 3;
+        int size      = getBoardSize();
+        int offsetX   = getOffsetX();
+        int offsetY   = getOffsetY();
+        int bigCell   = size / 3;
         int smallCell = bigCell / 3;
 
-        int br = py / bigCell, bc = px / bigCell;
+        // Scade offset-ul inainte de calcul
+        int localX = px - offsetX;
+        int localY = py - offsetY;
+
+        // Verifica ca e in interiorul tablei
+        if (localX < 0 || localX >= size || localY < 0 || localY >= size)
+            return null;
+
+        int br = localY / bigCell;
+        int bc = localX / bigCell;
         if (br < 0 || br >= 3 || bc < 0 || bc >= 3) return null;
 
-        int localX = px - bc * bigCell;
-        int localY = py - br * bigCell;
-        int sr = localY / smallCell, sc = localX / smallCell;
+        int innerX = localX - bc * bigCell;
+        int innerY = localY - br * bigCell;
+        int sr = innerY / smallCell;
+        int sc = innerX / smallCell;
         if (sr < 0 || sr >= 3 || sc < 0 || sc >= 3) return null;
 
         return new int[]{br, bc, sr, sc};
@@ -89,30 +97,36 @@ public class UltimateBoardPanel extends JPanel {
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON);
 
-        int w = getWidth(), h = getHeight();
-        int bigCell   = w / 3;
+        int size      = getBoardSize();
+        int bigCell   = size / 3;
         int smallCell = bigCell / 3;
-        int pad = 4;
+        int pad = Math.max(2, smallCell / 6);
+
+        int offsetX   = getOffsetX();
+        int offsetY   = getOffsetY();
 
         g2.setColor(UIConstants.BG_DARK);
-        g2.fillRect(0, 0, w, h);
+        g2.fillRect(0, 0, getWidth(), getHeight());
 
         for (int br = 0; br < 3; br++) {
             for (int bc = 0; bc < 3; bc++) {
-                int originX = bc * bigCell;
-                int originY = br * bigCell;
+                int originX = offsetX + bc * bigCell;
+                int originY = offsetY + br * bigCell;
 
-                // Fundal tabla mica — activa = mai deschis
-                boolean isActive = (nextBigRow == -1 || (br == nextBigRow && bc == nextBigCol))
+                boolean isActive = (nextBigRow == -1 ||
+                        (br == nextBigRow && bc == nextBigCol))
                         && bigBoard[br][bc] == ' ';
+
+                // Fundal tabla mica
                 g2.setColor(isActive ? UIConstants.BG_CELL : UIConstants.BG_PANEL);
-                g2.fillRect(originX + 2, originY + 2, bigCell - 4, bigCell - 4);
+                g2.fillRect(originX + 2, originY + 2,
+                        bigCell - 4, bigCell - 4);
 
                 if (bigBoard[br][bc] != ' ' && bigBoard[br][bc] != 'D') {
-                    // Tabla mica castigata — deseneaza simbolul mare
-                    drawBigSymbol(g2, bigBoard[br][bc], originX, originY, bigCell);
+                    drawBigSymbol(g2, bigBoard[br][bc],
+                            originX, originY, bigCell);
                 } else {
-                    // Deseneaza celulele mici
+                    // Celule mici
                     for (int sr = 0; sr < 3; sr++) {
                         for (int sc = 0; sc < 3; sc++) {
                             int cx = originX + sc * smallCell;
@@ -121,9 +135,11 @@ public class UltimateBoardPanel extends JPanel {
                             // Hover
                             if (myTurn && br==hoverBR && bc==hoverBC
                                     && sr==hoverSR && sc==hoverSC
-                                    && smallBoards[br][bc][sr][sc]==' ' && isActive) {
+                                    && smallBoards[br][bc][sr][sc]==' '
+                                    && isActive) {
                                 g2.setColor(UIConstants.BG_HOVER);
-                                g2.fillRect(cx+1, cy+1, smallCell-2, smallCell-2);
+                                g2.fillRect(cx+1, cy+1,
+                                        smallCell-2, smallCell-2);
                             }
 
                             // Simbol mic
@@ -131,15 +147,19 @@ public class UltimateBoardPanel extends JPanel {
                             if (sym != ' ') {
                                 int x = cx + pad, y = cy + pad;
                                 int s = smallCell - pad * 2;
-                                g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND,
-                                        BasicStroke.JOIN_ROUND));
-                                if (sym == 'X') {
-                                    g2.setColor(UIConstants.COLOR_X);
-                                    g2.drawLine(x, y, x+s, y+s);
-                                    g2.drawLine(x+s, y, x, y+s);
-                                } else {
-                                    g2.setColor(UIConstants.COLOR_O);
-                                    g2.drawOval(x, y, s, s);
+                                if (s > 0) {
+                                    g2.setStroke(new BasicStroke(
+                                            Math.max(1f, smallCell / 12f),
+                                            BasicStroke.CAP_ROUND,
+                                            BasicStroke.JOIN_ROUND));
+                                    if (sym == 'X') {
+                                        g2.setColor(UIConstants.COLOR_X);
+                                        g2.drawLine(x, y, x+s, y+s);
+                                        g2.drawLine(x+s, y, x, y+s);
+                                    } else {
+                                        g2.setColor(UIConstants.COLOR_O);
+                                        g2.drawOval(x, y, s, s);
+                                    }
                                 }
                             }
                         }
@@ -158,30 +178,33 @@ public class UltimateBoardPanel extends JPanel {
             }
         }
 
-        // Linii grila MARI (mai groase, mai vizibile)
+        // Linii grila mari
         g2.setColor(new Color(255, 255, 255, 100));
         g2.setStroke(new BasicStroke(3f));
         for (int i = 1; i < 3; i++) {
-            g2.drawLine(i * bigCell, 4, i * bigCell, h - 4);
-            g2.drawLine(4, i * bigCell, w - 4, i * bigCell);
+            g2.drawLine(offsetX + i*bigCell, offsetY + 4,
+                    offsetX + i*bigCell, offsetY + size - 4);
+            g2.drawLine(offsetX + 4, offsetY + i*bigCell,
+                    offsetX + size - 4, offsetY + i*bigCell);
         }
     }
 
-    private void drawBigSymbol(Graphics2D g2, char sym, int ox, int oy, int size) {
-        int pad = 20;
+    private void drawBigSymbol(Graphics2D g2, char sym,
+                               int ox, int oy, int size) {
+        int pad = size / 6;
         int s   = size - pad * 2;
-        g2.setStroke(new BasicStroke(8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        float sw = Math.max(4f, size / 12f);
+        g2.setStroke(new BasicStroke(sw, BasicStroke.CAP_ROUND,
+                BasicStroke.JOIN_ROUND));
         if (sym == 'X') {
-            g2.setColor(new Color(123, 97, 255, 180));
+            g2.setColor(new Color(123, 97, 255, 200));
             g2.drawLine(ox+pad, oy+pad, ox+pad+s, oy+pad+s);
             g2.drawLine(ox+pad+s, oy+pad, ox+pad, oy+pad+s);
         } else {
-            g2.setColor(new Color(61, 142, 255, 180));
+            g2.setColor(new Color(61, 142, 255, 200));
             g2.drawOval(ox+pad, oy+pad, s, s);
         }
     }
-
-    // ── Metode publice ─────────────────────────────────────────
 
     public void setSmallCell(int br, int bc, int sr, int sc, char sym) {
         smallBoards[br][bc][sr][sc] = sym; repaint();
@@ -199,7 +222,7 @@ public class UltimateBoardPanel extends JPanel {
 
     public void setMoveListener(UltimateMoveListener l) { moveListener = l; }
 
-    public void reset() {
+    private void resetArrays() {
         for (int br=0; br<3; br++)
             for (int bc=0; bc<3; bc++) {
                 bigBoard[br][bc] = ' ';
@@ -207,6 +230,12 @@ public class UltimateBoardPanel extends JPanel {
                     for (int sc=0; sc<3; sc++)
                         smallBoards[br][bc][sr][sc] = ' ';
             }
-        nextBigRow=-1; nextBigCol=-1; myTurn=false; repaint();
+    }
+
+    public void reset() {
+        resetArrays();
+        nextBigRow=-1; nextBigCol=-1;
+        myTurn=false; hoverBR=-1;
+        repaint();
     }
 }
